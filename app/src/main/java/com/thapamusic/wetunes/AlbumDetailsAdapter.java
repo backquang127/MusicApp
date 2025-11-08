@@ -2,38 +2,30 @@ package com.thapamusic.wetunes;
 
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.media.MediaMetadataRetriever;
-import android.net.Uri;
+import android.util.Log; // Import Log
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
-import android.widget.Toast;
-
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
-
 import com.bumptech.glide.Glide;
-
-import org.jetbrains.annotations.NotNull;
-
+import java.io.IOException;
 import java.util.ArrayList;
-
-import static android.content.Context.MODE_PRIVATE;
-import static com.thapamusic.wetunes.NowPlayingFragmentBottom.ARTIST_NAME;
-import static com.thapamusic.wetunes.NowPlayingFragmentBottom.MUSIC_FILE;
-import static com.thapamusic.wetunes.NowPlayingFragmentBottom.MUSIC_LAST_PLAYED;
-import static com.thapamusic.wetunes.NowPlayingFragmentBottom.SONG_NAME;
+import java.util.Locale; // Import Locale
 
 public class AlbumDetailsAdapter extends RecyclerView.Adapter<AlbumDetailsAdapter.MyHolder> {
 
-    private Context mContext;
-    static ArrayList<MusicFiles> albumFiles;
-    View view;
-    static byte[] passAlbumImage;
-    static boolean checkAlbumPass;
+    private final Context mContext;
+    // Xóa 'static': Danh sách này chỉ thuộc về adapter này
+    private final ArrayList<MusicFiles> albumFiles;
+
+    // Bỏ các biến static không an toàn:
+    // static byte[] passAlbumImage;
+    // static boolean checkAlbumPass;
+    // Dữ liệu nên được quản lý bởi từng item hoặc truyền qua Intent.
 
     public AlbumDetailsAdapter(Context mContext, ArrayList<MusicFiles> albumFiles) {
         this.mContext = mContext;
@@ -41,88 +33,66 @@ public class AlbumDetailsAdapter extends RecyclerView.Adapter<AlbumDetailsAdapte
     }
 
     @NonNull
-    @NotNull
     @Override
-    public MyHolder onCreateViewHolder(@NonNull @NotNull ViewGroup parent, int viewType) {
-        view = LayoutInflater.from(mContext).inflate(R.layout.album_music_items, parent, false);
+    public MyHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        View view = LayoutInflater.from(mContext).inflate(R.layout.album_music_items, parent, false);
         return new MyHolder(view);
     }
 
     @Override
-    public void onBindViewHolder(@NonNull @NotNull MyHolder holder, final int position) {
-        holder.album_name.setText(albumFiles.get(position).getTitle());
-        holder.artist_name.setText(albumFiles.get(position).getArtist());
-        int duration = Integer.parseInt(albumFiles.get(position).getDuration()) / 1000;
-        holder.alb_duration.setText(formattedTime(duration));
-        byte[] image = getAlbumArt(albumFiles.get(position).getPath());
-        checkAlbumPass = true;
-        passAlbumImage = image;
-        if (image != null){
-            Glide.with(mContext).asBitmap()
-                    .load(image)
-                    .into(holder.album_image);
+    public void onBindViewHolder(@NonNull MyHolder holder, int position) {
+        MusicFiles currentSong = albumFiles.get(position);
+
+        holder.album_name.setText(currentSong.getTitle());
+        holder.artist_name.setText(currentSong.getArtist());
+
+        // Xử lý Duration an toàn
+        try {
+            long durationMs = Long.parseLong(currentSong.getDuration());
+            holder.alb_duration.setText(formattedTime(durationMs));
+        } catch (NumberFormatException e) {
+            holder.alb_duration.setText("--:--"); // Hiển thị giá trị mặc định nếu có lỗi
+            Log.e("AlbumDetailsAdapter", "Invalid duration format: " + currentSong.getDuration());
         }
-        else {
-            Glide.with(mContext)
-                    .load(R.drawable.musicicon)
-                    .into(holder.album_image);
-        }
-        holder.itemView.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-//                Boolean isAlbumDetailsPlaying = mContext.getSharedPreferences("PreferenceAlbumPlay", MODE_PRIVATE).getBoolean("isAlbumPlaying", true);
-//                if (isAlbumDetailsPlaying){
-//                    NowPlayingFragmentBottom.setLayoutVisible();
-////            getSharedPreferences("PreferenceAlbumPlay", MODE_PRIVATE).edit().putBoolean("isAlbumPlaying", false).apply();
-//                }
-//                Uri uri = Uri.parse(albumFiles.get(position).getPath());
-//                SharedPreferences.Editor editor = mContext.getSharedPreferences(MUSIC_LAST_PLAYED, MODE_PRIVATE).edit();
-//                editor.putString(MUSIC_FILE, uri.toString());
-//                editor.putString(ARTIST_NAME, albumFiles.get(position).getArtist());
-//                editor.putString(SONG_NAME, albumFiles.get(position).getTitle());
-//                editor.apply();
-//                if (image != null){
-//                    Glide.with(mContext).load(getAlbumArt(albumFiles.get(position).getPath()))
-//                            .into(NowPlayingFragmentBottom.albumArt);
-//                }else{
-////                Toast.makeText(musicService, "Art is NULL!!!", Toast.LENGTH_SHORT).show();
-//                }
-//                NowPlayingFragmentBottom.songName.setText(albumFiles.get(position).getTitle());
-//                NowPlayingFragmentBottom.artist.setText(albumFiles.get(position).getArtist());
+
+        byte[] image = getAlbumArt(currentSong.getPath());
+        Glide.with(mContext)
+                .load(image != null ? image : R.drawable.musicicon)
+                .into(holder.album_image);
+
+        holder.itemView.setOnClickListener(v -> {
+            // Sửa lỗi vị trí: Dùng getAdapterPosition()
+            int currentPosition = holder.getAdapterPosition();
+            if (currentPosition != RecyclerView.NO_POSITION) {
                 Intent intent = new Intent(mContext, PlayerActivity.class);
                 intent.putExtra("sender", "albumDetails");
-                intent.putExtra("positionAlbum", position);
+                // Quan trọng: Truyền toàn bộ danh sách bài hát của album vào PlayerActivity
+                // để nó có thể tự quản lý, không phụ thuộc vào biến static.
+                intent.putExtra("albumSongs", albumFiles);
+                intent.putExtra("position", currentPosition); // Truyền vị trí của bài hát được nhấn
                 mContext.startActivity(intent);
-//                Toast.makeText(mContext, "Album Clicked!!!!", Toast.LENGTH_SHORT).show();
             }
         });
     }
 
-    private String formattedTime(int albCurrentPosition) {
-        String totalout = "";
-        String totalNew = "";
-        String seconds = String.valueOf(albCurrentPosition % 60);
-        String minutes = String.valueOf(albCurrentPosition / 60);
-        totalout = minutes + ":" + seconds;
-        totalNew = minutes + ":" + "0" + seconds;
-        if (seconds.length() == 1){
-            return totalNew;
-        }
-        else{
-            return totalout;
-        }
+    // Viết lại hàm formattedTime cho an toàn và chính xác hơn
+    private String formattedTime(long durationMs) {
+        long totalSeconds = durationMs / 1000;
+        long seconds = totalSeconds % 60;
+        long minutes = totalSeconds / 60;
+        return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds);
     }
 
     @Override
     public int getItemCount() {
-        return albumFiles.size();
+        return albumFiles != null ? albumFiles.size() : 0;
     }
 
-    public class MyHolder extends RecyclerView.ViewHolder {
-
+    public static class MyHolder extends RecyclerView.ViewHolder {
         ImageView album_image;
         TextView album_name, artist_name, alb_duration;
-        public MyHolder(@NonNull @NotNull View itemView) {
+
+        public MyHolder(@NonNull View itemView) {
             super(itemView);
             album_image = itemView.findViewById(R.id.music_img);
             album_name = itemView.findViewById(R.id.music_file_name);
@@ -131,11 +101,23 @@ public class AlbumDetailsAdapter extends RecyclerView.Adapter<AlbumDetailsAdapte
         }
     }
 
-    private byte[] getAlbumArt(String uri){
+    // Sửa lỗi Unhandled Exception và rò rỉ tài nguyên
+    private byte[] getAlbumArt(String uri) {
+        if (uri == null) return null;
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
-        retriever.setDataSource(uri);
-        byte[] art = retriever.getEmbeddedPicture();
-        retriever.release();
+        byte[] art = null;
+        try {
+            retriever.setDataSource(uri);
+            art = retriever.getEmbeddedPicture();
+        } catch (Exception e) {
+            Log.e("AlbumDetailsAdapter", "Error getting album art for URI: " + uri, e);
+        } finally {
+            try {
+                retriever.release();
+            } catch (IOException e) {
+                Log.e("AlbumDetailsAdapter", "Error releasing MediaMetadataRetriever", e);
+            }
+        }
         return art;
     }
 }

@@ -1,12 +1,13 @@
 package com.thapamusic.wetunes;
 
+import android.annotation.SuppressLint;
 import android.content.ContentUris;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.provider.MediaStore;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -21,168 +22,158 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.bumptech.glide.Glide;
 import com.google.android.material.snackbar.Snackbar;
 
-import org.jetbrains.annotations.NotNull;
-
 import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Locale;
 
-import static android.content.Context.MODE_PRIVATE;
-import static com.thapamusic.wetunes.NowPlayingFragmentBottom.ARTIST_NAME;
-import static com.thapamusic.wetunes.NowPlayingFragmentBottom.MUSIC_FILE;
-import static com.thapamusic.wetunes.NowPlayingFragmentBottom.MUSIC_LAST_PLAYED;
-import static com.thapamusic.wetunes.NowPlayingFragmentBottom.SONG_NAME;
+public class MusicAdapter extends RecyclerView.Adapter<MusicAdapter.MyViewHolder> {
 
-public class MusicAdapter extends RecyclerView.Adapter<MusicAdapter.MyVieHolder> {
+    private final Context mContext;
+    // Bỏ 'static', đây là dữ liệu của riêng adapter này
+    private ArrayList<MusicFiles> mFiles;
 
-    private Context mContext;
-    static ArrayList<MusicFiles> mFiles;
-//    static ArrayList<MusicFiles> mFiles = new ArrayList<MusicFiles>();
-
-    MusicAdapter(Context mContext, ArrayList<MusicFiles> mFiles){
-        this.mFiles = mFiles;
+    MusicAdapter(Context mContext, ArrayList<MusicFiles> mFiles) {
         this.mContext = mContext;
-
+        this.mFiles = mFiles;
     }
-
 
     @NonNull
-    @NotNull
     @Override
-    public MusicAdapter.MyVieHolder onCreateViewHolder(@NonNull @NotNull ViewGroup parent, int viewType) {
+    public MyViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(mContext).inflate(R.layout.music_items, parent, false);
-        return new MyVieHolder(view);
+        return new MyViewHolder(view);
     }
 
     @Override
-    public void onBindViewHolder(@NonNull @NotNull MusicAdapter.MyVieHolder holder, int position) {
-        holder.file_name.setText(mFiles.get(position).getTitle());
-        holder.artist_name.setText(mFiles.get(position).getArtist());
-        int totalDuration = Integer.parseInt(mFiles.get(position).getDuration()) / 1000;
-        holder.duration.setText(formatTime(totalDuration));
-        byte[] image = getAlbumArt(mFiles.get(position).getPath());
-        if (image != null){
-            Glide.with(mContext).asBitmap()
-                    .load(image)
-                    .into(holder.album_art);
+    public void onBindViewHolder(@NonNull MyViewHolder holder, @SuppressLint("RecyclerView") int position) {
+        MusicFiles currentFile = mFiles.get(position);
+        holder.file_name.setText(currentFile.getTitle());
+        holder.artist_name.setText(currentFile.getArtist());
+
+        // Xử lý Duration an toàn
+        try {
+            long durationMs = Long.parseLong(currentFile.getDuration());
+            holder.duration.setText(formatTime(durationMs));
+        } catch (NumberFormatException e) {
+            holder.duration.setText("--:--");
+            Log.e("MusicAdapter", "Invalid duration format: " + currentFile.getDuration());
         }
-        else {
-            Glide.with(mContext)
-                    .load(R.drawable.musicicon)
-                    .into(holder.album_art);
-        }
-        holder.itemView.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-//                Boolean isPlayerActivityRun = mContext.getSharedPreferences("PreferencePlayerActivity", MODE_PRIVATE).getBoolean("isPlayerActivityFirstrun", true);
-//                if (isPlayerActivityRun){
-//                    NowPlayingFragmentBottom.setLayoutVisible();
-////            getSharedPreferences("PreferencePlayerActivity", MODE_PRIVATE).edit().putBoolean("isPlayerActivityFirstrun", false).apply();
-//                }
-//                SharedPreferences.Editor editor = mContext.getSharedPreferences(MUSIC_LAST_PLAYED, MODE_PRIVATE).edit();
-//                editor.putString(MUSIC_FILE, mFiles.get(position).getPath());
-//                editor.putString(ARTIST_NAME, mFiles.get(position).getArtist());
-//                editor.putString(SONG_NAME, mFiles.get(position).getTitle());
-//                editor.apply();
-//                if (image != null){
-//                    Glide.with(mContext).load(getAlbumArt(mFiles.get(position).getPath()))
-//                            .into(NowPlayingFragmentBottom.albumArt);
-//                }else{
-////                Toast.makeText(musicService, "Art is NULL!!!", Toast.LENGTH_SHORT).show();
-//                }
-//                NowPlayingFragmentBottom.songName.setText(mFiles.get(position).getTitle());
-//                NowPlayingFragmentBottom.artist.setText(mFiles.get(position).getArtist());
+
+        byte[] image = getAlbumArt(currentFile.getPath());
+        Glide.with(mContext)
+                .load(image != null ? image : R.drawable.musicicon)
+                .into(holder.album_art);
+
+        holder.itemView.setOnClickListener(v -> {
+            // Sửa lỗi vị trí: Dùng getAdapterPosition()
+            int currentPosition = holder.getAdapterPosition();
+            if (currentPosition != RecyclerView.NO_POSITION) {
                 Intent intent = new Intent(mContext, PlayerActivity.class);
-                intent.putExtra("musicAdapter", "MusicAdapt");
-                intent.putExtra("positionMfiles", position);
+                // Truyền toàn bộ danh sách và vị trí, không dùng static
+                intent.putExtra("songList", mFiles);
+                intent.putExtra("position", currentPosition);
+                intent.putExtra("sender", "MusicAdapter"); // Thêm sender để PlayerActivity biết ai gọi nó
                 mContext.startActivity(intent);
-                NowPlayingFragmentBottom.playPauseBtn.setImageResource(R.drawable.ic_pause);
+                // Cập nhật giao diện mini-player nên được thực hiện qua một cơ chế khác (Service/Broadcast)
+                // thay vì gọi trực tiếp như thế này
+                // NowPlayingFragmentBottom.playPauseBtn.setImageResource(R.drawable.ic_pause);
             }
         });
-        holder.menuMore.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                PopupMenu popupMenu = new PopupMenu(mContext, v);
-                popupMenu.getMenuInflater().inflate(R.menu.popup, popupMenu.getMenu());
-                popupMenu.show();
-                popupMenu.setOnMenuItemClickListener((item) ->{
-                    switch (item.getItemId()){
-                        case R.id.delete:
-                            Toast.makeText(mContext, "Song Deleted!", Toast.LENGTH_SHORT).show();
-                            deleteFile(position, v);
-                            break;
+
+        holder.menuMore.setOnClickListener(v -> {
+            PopupMenu popupMenu = new PopupMenu(mContext, v);
+            popupMenu.getMenuInflater().inflate(R.menu.popup, popupMenu.getMenu());
+            popupMenu.show();
+            popupMenu.setOnMenuItemClickListener(item -> {
+                int itemId = item.getItemId();
+                // Sửa lỗi vị trí và dùng if-else
+                int currentPosition = holder.getAdapterPosition();
+                if (currentPosition != RecyclerView.NO_POSITION) {
+                    if (itemId == R.id.delete) {
+                        deleteFile(currentPosition, v);
                     }
-                    return true;
-                });
-            }
+                    // Thêm các case khác nếu có
+                }
+                return true;
+            });
         });
     }
 
-    private String formatTime(int mCurrentPosition) {
-        String totalout = "";
-        String totalNew = "";
-        String seconds = String.valueOf(mCurrentPosition % 60);
-        String minutes = String.valueOf(mCurrentPosition / 60);
-        totalout = minutes + ":" + seconds;
-        totalNew = minutes + ":" + "0" + seconds;
-        if (seconds.length() == 1){
-            return totalNew;
-        }
-        else{
-            return totalout;
-        }
+    // Viết lại hàm formatTime cho chính xác
+    private String formatTime(long durationMs) {
+        long totalSeconds = durationMs / 1000;
+        long seconds = totalSeconds % 60;
+        long minutes = totalSeconds / 60;
+        return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds);
     }
 
-    private void deleteFile(int position, View v){
-        Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, Long.parseLong(mFiles.get(position).getId())); //content: //
-        File file = new File(mFiles.get(position).getPath());
-        boolean deleted = file.delete(); //delete your file
-        if (deleted) {
-            mContext.getContentResolver().delete(contentUri, null, null);
-            mFiles.remove(position);
-            notifyItemRemoved(position);
-            notifyItemRangeChanged(position, mFiles.size());
-            Snackbar.make(v, "File Deleted : ", Snackbar.LENGTH_LONG)
-                    .show();
-        }else{
-//            may be file in sd card of api level is 19 or more
-            Snackbar.make(v, "File cannot be deleted.", Snackbar.LENGTH_LONG)
-                    .show();
+    private void deleteFile(int position, View v) {
+        // Lấy thông tin file trước khi xóa khỏi danh sách
+        MusicFiles fileToDelete = mFiles.get(position);
+        Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, Long.parseLong(fileToDelete.getId()));
+        File file = new File(fileToDelete.getPath());
+
+        try {
+            if (file.delete()) {
+                // Chỉ xóa khỏi MediaStore nếu xóa file vật lý thành công
+                mContext.getContentResolver().delete(contentUri, null, null);
+                mFiles.remove(position);
+                notifyItemRemoved(position);
+                notifyItemRangeChanged(position, mFiles.size());
+                Snackbar.make(v, "File Deleted: " + fileToDelete.getTitle(), Snackbar.LENGTH_LONG).show();
+            } else {
+                Snackbar.make(v, "Cannot delete file. It might be on an SD card or protected.", Snackbar.LENGTH_LONG).show();
+            }
+        } catch (Exception e) {
+            Log.e("MusicAdapter", "Error deleting file: " + fileToDelete.getPath(), e);
+            Snackbar.make(v, "An error occurred while deleting the file.", Snackbar.LENGTH_LONG).show();
         }
     }
 
     @Override
     public int getItemCount() {
-        return mFiles.size();
+        return mFiles != null ? mFiles.size() : 0;
     }
 
-
-    public class MyVieHolder extends RecyclerView.ViewHolder{
-
+    public static class MyViewHolder extends RecyclerView.ViewHolder {
         TextView file_name, artist_name, duration;
         ImageView album_art, menuMore;
 
-        public MyVieHolder(@NonNull @NotNull View itemView) {
+        public MyViewHolder(@NonNull View itemView) {
             super(itemView);
             file_name = itemView.findViewById(R.id.music_file_name);
             artist_name = itemView.findViewById(R.id.music_artist_name);
             duration = itemView.findViewById(R.id.duration);
             album_art = itemView.findViewById(R.id.music_img);
             menuMore = itemView.findViewById(R.id.menuMore);
-
         }
     }
 
-    private byte[] getAlbumArt(String uri){
+    // Sửa lỗi Unhandled Exception và rò rỉ tài nguyên
+    private byte[] getAlbumArt(String uri) {
+        if (uri == null) return null;
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
-        retriever.setDataSource(uri);
-        byte[] art = retriever.getEmbeddedPicture();
-        retriever.release();
+        byte[] art = null;
+        try {
+            retriever.setDataSource(uri);
+            art = retriever.getEmbeddedPicture();
+        } catch (Exception e) {
+            Log.e("MusicAdapter", "Error getting album art: " + uri, e);
+        } finally {
+            try {
+                retriever.release();
+            } catch (IOException e) {
+                Log.e("MusicAdapter", "Error releasing retriever", e);
+            }
+        }
         return art;
     }
 
-    void updateList(ArrayList<MusicFiles> musicFilesArrayList){
-        mFiles = new ArrayList<>();
-        mFiles.addAll(musicFilesArrayList);
-        notifyDataSetChanged();
+    // Cập nhật lại danh sách một cách an toàn
+    @SuppressLint("NotifyDataSetChanged")
+    void updateList(ArrayList<MusicFiles> musicFilesArrayList) {
+        mFiles = new ArrayList<>(musicFilesArrayList); // Tạo một bản sao mới
+        notifyDataSetChanged(); // Cần thiết để cập nhật toàn bộ danh sách khi tìm kiếm
     }
 }

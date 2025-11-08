@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.thapamusic.wetunes">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <!-- Quyền cho Foreground Service -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" /> <!-- ĐÃ THÊM -->
+
+    <!-- Quyền truy cập media cho Android 13+ -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- Quyền này vẫn cần cho các phiên bản Android cũ hơn -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+
+    <!-- Quyền READ_PHONE_STATE rất nhạy cảm và có thể không cần thiết, cân nhắc xóa nếu không dùng -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
 
     <application
@@ -17,23 +24,25 @@
         android:name=".ApplicationClass"
         android:theme="@style/Theme.WeTunes">
         <activity android:name=".AlbumDetails"
-            android:parentActivityName=".MainActivity"
-            android:noHistory="false"></activity>
+            android:parentActivityName=".MainActivity" />
         <activity android:name=".PlayerActivity"
-            android:parentActivityName=".MainActivity"
-            android:noHistory="false"/>
+            android:parentActivityName=".MainActivity" />
         <activity android:name=".MainActivity"
-            android:noHistory="false">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <service android:name=".MusicService" android:enabled="true"/>
-        <receiver android:name=".NotificationReceiver" android:enabled="true">
-            <intent-filter> 
+        <service android:name=".MusicService"
+            android:enabled="true"
+            android:foregroundServiceType="mediaPlayback"/>
+
+        <receiver android:name=".NotificationReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
                 <action android:name="actionprevious"/>
                 <action android:name="actionnext"/>
                 <action android:name="actionplay"/>
